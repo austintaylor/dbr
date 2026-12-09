@@ -11,7 +11,7 @@ const (
 
 func order(column string, dir direction) Builder {
 	return BuildFunc(func(d Dialect, buf Buffer) error {
-		// FIXME: no quote ident
+		// Preserve trusted SQL expressions such as COUNT(*).
 		buf.WriteString(column)
 		switch dir {
 		case asc:

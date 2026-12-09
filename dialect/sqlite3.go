@@ -12,6 +12,11 @@ func (d sqlite3) QuoteIdent(s string) string {
 	return quoteIdent(s, `"`)
 }
 
+// QuoteIdentPart quotes one identifier without interpreting dots.
+func (d sqlite3) QuoteIdentPart(s string) string {
+	return quoteIdentPart(s, `"`)
+}
+
 func (d sqlite3) EncodeString(s string) string {
 	// https://www.sqlite.org/faq.html
 	return `'` + strings.Replace(s, `'`, `''`, -1) + `'`

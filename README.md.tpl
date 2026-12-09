@@ -22,6 +22,37 @@ import "github.com/gocraft/dbr/v2"
 * SQLite3
 * MsSQL
 
+## SQL trust boundaries
+
+SQL syntax, identifiers, and data values are different inputs:
+
+| Input | Treatment |
+| --- | --- |
+| Ordinary arguments for `?`, condition values, `Set` values, insert values | Data values, encoded/interpolated or bound by the execution path. Never concatenate request values into SQL. |
+| `I("schema.table")`, `Eq`/comparison column names, `Set` keys, insert/update/delete table names, insert columns, returning columns, join table strings, `UseIndex`/`IgnoreIndex`/`ForceIndex` names | Quoted identifiers; dots separate qualified components, and embedded quote characters are escaped. |
+| `Ident{"schema", "table.name"}` | Explicit identifier components; dots inside a component are literal. |
+| String `Select` columns, string `From`, `GroupBy`, `OrderBy`, `OrderAsc`, `OrderDesc`, `OrderDir` | **Trusted raw SQL**, so expressions such as `COUNT(*)` continue to work. |
+| `Expr`, `*BySql`, string `Where`/`Having`, join predicates, `Suffix`, string index/optimizer hints | **Trusted raw SQL templates**; use separate arguments for values where supported. |
+| `As` aliases | One quoted identifier, including literal dots. |
+
+Builders passed as arguments intentionally expand SQL structure, not data. Only
+use application-owned builders and templates. Parameter binding or interpolation
+does **not** make dynamic SQL structure safe. Quoting a name also does not authorize
+access to that column/table: choose dynamic identifiers from an application
+allow-list. Do not feed request strings directly to raw SQL APIs.
+
+`I("table.column")` means a qualified name; `Ident{"table.column"}` means one
+literal name containing a dot. Neither parses SQL expressions or prequoted names.
+Use raw `"*"` / `"COUNT(*)"` for those expressions, not `I("*")`.
+Custom dialects can implement the optional `QuoteIdentPart(string) string` method
+to support literal dots with `Ident`; otherwise those components return an error.
+SQL Server continues to use double-quoted identifiers and requires
+`QUOTED_IDENTIFIER ON`.
+
+### Allow-listed dynamic columns and sorting
+
+{{ "ExampleIdent" | example }}
+
 ## Examples
 
 See [godoc](https://godoc.org/github.com/gocraft/dbr) for more examples.

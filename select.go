@@ -217,7 +217,8 @@ func (b *SelectStmt) addMSSQLLimits(buf Buffer) {
 	}
 }
 
-// Select creates a SelectStmt.
+// Select creates a SelectStmt. String columns are trusted SQL expressions;
+// use I or Ident to quote identifiers.
 func Select(column ...interface{}) *SelectStmt {
 	return &SelectStmt{
 		Column:      column,
@@ -275,7 +276,8 @@ func (tx *Tx) SelectBySql(query string, value ...interface{}) *SelectStmt {
 }
 
 // From specifies table to select from.
-// table can be Builder like SelectStmt, or string.
+// table can be Builder like SelectStmt, or a trusted SQL string.
+// Use I or Ident to quote a table name.
 func (b *SelectStmt) From(table interface{}) *SelectStmt {
 	b.Table = table
 	return b
@@ -310,7 +312,7 @@ func (b *SelectStmt) Having(query interface{}, value ...interface{}) *SelectStmt
 	return b
 }
 
-// GroupBy specifies columns for grouping.
+// GroupBy specifies trusted SQL expressions for grouping, not quoted names.
 func (b *SelectStmt) GroupBy(col ...string) *SelectStmt {
 	for _, group := range col {
 		b.Group = append(b.Group, Expr(group))
@@ -318,17 +320,19 @@ func (b *SelectStmt) GroupBy(col ...string) *SelectStmt {
 	return b
 }
 
+// OrderAsc orders by a trusted SQL expression in ascending order.
 func (b *SelectStmt) OrderAsc(col string) *SelectStmt {
 	b.Order = append(b.Order, order(col, asc))
 	return b
 }
 
+// OrderDesc orders by a trusted SQL expression in descending order.
 func (b *SelectStmt) OrderDesc(col string) *SelectStmt {
 	b.Order = append(b.Order, order(col, desc))
 	return b
 }
 
-// OrderBy specifies columns for ordering.
+// OrderBy specifies a trusted SQL expression for ordering.
 func (b *SelectStmt) OrderBy(col string) *SelectStmt {
 	b.Order = append(b.Order, Expr(col))
 	return b

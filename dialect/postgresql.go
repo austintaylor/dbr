@@ -12,6 +12,11 @@ func (d postgreSQL) QuoteIdent(s string) string {
 	return quoteIdent(s, `"`)
 }
 
+// QuoteIdentPart quotes one identifier without interpreting dots.
+func (d postgreSQL) QuoteIdentPart(s string) string {
+	return quoteIdentPart(s, `"`)
+}
+
 func (d postgreSQL) EncodeString(s string) string {
 	// http://www.postgresql.org/docs/9.2/static/sql-syntax-lexical.html
 	return `'` + strings.Replace(s, `'`, `''`, -1) + `'`
