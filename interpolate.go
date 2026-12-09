@@ -15,22 +15,22 @@ type interpolator struct {
 	N            int
 }
 
-// InterpolateForDialect replaces placeholder
-// in query with corresponding value in dialect.
+// InterpolateForDialect replaces each unescaped ? in query with its corresponding
+// value encoded for d. It also expands nested Builders.
 //
-// It can be also used for debugging custom Builder.
+// The placeholder grammar is independent of SQL syntax and dialect: ?? emits a
+// literal ? without consuming a value, even inside strings, quoted identifiers,
+// comments, dollar-quoted strings and operators. For example, PostgreSQL's ?,
+// ?| and ?& operators must be written as ??, ??| and ??&. Runs are consumed
+// left-to-right, so ??? emits a literal ? followed by an interpolated value.
 //
-// Every time you call database/sql's db.Query("SELECT ...") method,
-// under the hood, the mysql driver will create a prepared statement,
-// execute it, and then throw it away. This has a big performance cost.
+// EscapePlaceholders escapes literal SQL fragments. Do not apply it to a whole
+// query containing intended placeholders. Values are encoded once and are not
+// scanned for placeholders; pass data as values rather than constructing SQL.
 //
-// gocraft/dbr doesn't use prepared statements.
-// We ported mysql's query escape functionality directly into our package,
-// which means we interpolate all of those question marks with
-// their arguments before they get to MySQL.
-// The result of this is that it's way faster, and just as secure.
-//
-// Check out these benchmarks from https://github.com/tyler-smith/golang-sql-benchmark.
+// A count mismatch returns ErrPlaceholderCount and no SQL. That error contains
+// neither the query nor argument values. This function does not validate SQL
+// syntax or server/session settings required by a dialect's encoders.
 func InterpolateForDialect(query string, value []interface{}, d Dialect) (string, error) {
 	i := interpolator{
 		Buffer:  NewBuffer(),
@@ -44,6 +44,17 @@ func InterpolateForDialect(query string, value []interface{}, d Dialect) (string
 }
 
 var escapedPlaceholder = strings.Repeat(placeholder, 2)
+
+// EscapePlaceholders escapes every ? in a literal SQL fragment for one dbr
+// interpolation pass. It does not quote SQL or make untrusted SQL safe.
+//
+// Use it for literal text embedded in raw SQL, or before passing literal names
+// and comment text to builders (for example I(EscapePlaceholders(name))).
+// Existing manually escaped ?? fragments need no changes and must not be
+// escaped again. Bound values do not need escaping.
+func EscapePlaceholders(literal string) string {
+	return strings.ReplaceAll(literal, placeholder, escapedPlaceholder)
+}
 
 func (i *interpolator) interpolate(query string, value []interface{}, topLevel bool) error {
 	valueIndex := 0

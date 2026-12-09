@@ -155,6 +155,111 @@ func TestInterpolateForDialect(t *testing.T) {
 	}
 }
 
+func TestPlaceholderContract(t *testing.T) {
+	for name, d := range map[string]Dialect{
+		"mysql": dialect.MySQL, "postgres": dialect.PostgreSQL,
+		"sqlite": dialect.SQLite3, "mssql": dialect.MSSQL,
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, literal := range []string{
+				`'it''s ?'`, `"quoted?identifier"`, "`quoted?identifier`",
+				`[quoted?identifier]`, "-- why?\n", "/* why? /* nested? */ */",
+				"# why?\n", `E'escaped\'?'`, `$$dollar?$$`, `$tag$dollar?$tag$`,
+				`json ? 'key'`, `json ?| array['a']`, `json ?& array['a']`,
+				`???`, `trailing?`, "",
+			} {
+				t.Run(literal, func(t *testing.T) {
+					query, err := InterpolateForDialect(EscapePlaceholders(literal)+" ?", []interface{}{7}, d)
+					require.NoError(t, err)
+					require.Equal(t, literal+" 7", query)
+				})
+			}
+			// SQL lexical context intentionally does not alter the legacy grammar.
+			query, err := InterpolateForDialect("'?' /* ? */", []interface{}{1, 2}, d)
+			require.NoError(t, err)
+			require.Equal(t, "'1' /* 2 */", query)
+			query, err = InterpolateForDialect("???? ??? ?", []interface{}{1, "??"}, d)
+			require.NoError(t, err)
+			require.Equal(t, "?? ?1 "+d.EncodeString("??"), query)
+		})
+	}
+}
+
+func TestPlaceholderBuilderFragments(t *testing.T) {
+	for _, d := range []Dialect{dialect.MySQL, dialect.PostgreSQL, dialect.SQLite3, dialect.MSSQL} {
+		name := "why??"
+		stmt := Select(I(EscapePlaceholders(name)).As(EscapePlaceholders(name))).
+			Comment(EscapePlaceholders("why??")).
+			Where(Eq(EscapePlaceholders(name), "value??")).
+			Where(Like(EscapePlaceholders(name), EscapePlaceholders("%why?%")))
+		query, err := InterpolateForDialect("?", []interface{}{stmt}, d)
+		require.NoError(t, err)
+		require.Equal(t, "/* why?? */\nSELECT "+d.QuoteIdent(name)+" AS "+d.QuoteIdent(name)+
+			" WHERE ("+d.QuoteIdent(name)+" = "+d.EncodeString("value??")+") AND ("+
+			d.QuoteIdent(name)+" LIKE "+d.EncodeString("%why?%")+")", query)
+
+		// Previously escaped builder inputs retain their original meaning.
+		query, err = InterpolateForDialect("?", []interface{}{I("why??")}, d)
+		require.NoError(t, err)
+		require.Equal(t, d.QuoteIdent("why?"), query)
+	}
+}
+
+func TestPlaceholderCountPrivacy(t *testing.T) {
+	for _, test := range []struct {
+		query  string
+		values []interface{}
+	}{
+		{"?", nil},
+		{"??", []interface{}{"secret-value"}},
+		{"? ?", []interface{}{"secret-value"}},
+		{"?", []interface{}{Expr("? ?", "secret-value")}},
+		{"?", []interface{}{Expr("??", "secret-value")}},
+	} {
+		query, err := InterpolateForDialect(test.query, test.values, dialect.PostgreSQL)
+		require.ErrorIs(t, err, ErrPlaceholderCount)
+		require.Equal(t, "dbr: wrong placeholder count", err.Error())
+		require.Empty(t, query)
+	}
+}
+
+func TestPlaceholderNestedNumbering(t *testing.T) {
+	for _, d := range []Dialect{dialect.MySQL, dialect.PostgreSQL, dialect.SQLite3, dialect.MSSQL} {
+		for _, bindBinary := range []bool{false, true} {
+			first, second := []byte{1}, []byte{2}
+			i := interpolator{Buffer: NewBuffer(), Dialect: d, IgnoreBinary: bindBinary}
+			err := i.interpolate("?? ? ?", []interface{}{
+				Expr("? ? ??", first, Expr("?", second)), []int{3, 4},
+			}, true)
+			require.NoError(t, err)
+			if bindBinary {
+				require.Equal(t, "? "+d.Placeholder(0)+" "+d.Placeholder(1)+" ? (3,4)", i.String())
+				require.Equal(t, []interface{}{first, second}, i.Value())
+				require.Equal(t, 2, i.N)
+			} else {
+				require.Equal(t, "? "+d.EncodeBytes(first)+" "+d.EncodeBytes(second)+" ? (3,4)", i.String())
+				require.Empty(t, i.Value())
+			}
+		}
+	}
+}
+
+func FuzzEscapePlaceholders(f *testing.F) {
+	for _, seed := range []string{"", "?", "???", "'?' -- ?\n/* ? */", "$tag$?$tag$", "json ?| array['?']", "\x00\xff?"} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, literal string) {
+		for _, d := range []Dialect{dialect.MySQL, dialect.PostgreSQL, dialect.SQLite3, dialect.MSSQL} {
+			query, err := InterpolateForDialect(EscapePlaceholders(literal)+" ?", []interface{}{42}, d)
+			require.NoError(t, err)
+			require.Equal(t, literal+" 42", query)
+			query, err = InterpolateForDialect("?", []interface{}{Expr(EscapePlaceholders(literal))}, d)
+			require.NoError(t, err)
+			require.Equal(t, literal, query)
+		}
+	})
+}
+
 // Attempts to test common SQL injection strings. See `InjectionAttempts` for
 // more information on the source and the strings themselves.
 func TestCommonSQLInjections(t *testing.T) {

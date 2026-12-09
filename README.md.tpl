@@ -106,6 +106,49 @@ See [godoc](https://godoc.org/github.com/gocraft/dbr) for more examples.
 
 {{ "ExampleSelectBySql" | example }}
 
+### Question marks and placeholders
+
+dbr uses an explicit, dialect-independent placeholder grammar, not a SQL lexer.
+Each `?` consumes one value; `??` emits one literal question mark without
+consuming a value. Runs are processed left-to-right (`???` is a literal `?`
+followed by a placeholder). This applies everywhere, including single-quoted
+strings, double-quoted/backtick/bracket identifiers, line/block comments,
+MySQL `#` comments and PostgreSQL escape strings and dollar-quoted strings.
+PostgreSQL JSON operators must be written `??`, `??|` and `??&`.
+There is no automatic detection of operators or SQL quoting.
+
+Existing `??` queries keep their meaning. For new literal fragments,
+`EscapePlaceholders(fragment)` doubles question marks for one interpolation
+pass; it does **not** quote SQL or sanitize untrusted SQL. Do not escape a whole
+query containing intended placeholders, or re-escape manually escaped fragments.
+Prefer argument values for data: encoded values are not scanned again.
+
+```go
+Expr("document ?? ? AND note = ?", "key", "why?")
+Expr("note = 'why??' /* why?? */ AND id = ?", 7)
+I(EscapePlaceholders("column?")).As(EscapePlaceholders("alias?"))
+Select("*").Comment(EscapePlaceholders("why?"))
+```
+
+The same rules apply to fragments supplied to builders, including identifiers,
+aliases, comments, raw column/table expressions and SQL values inlined during
+`Build` (such as `Like` patterns). For example,
+`Like("name", EscapePlaceholders("%why?%"))` escapes a literal pattern, whereas
+`Eq("name", "why?")` already carries its data as an argument and needs no escaping.
+Custom builders must escape literal fragments once before writing them into a
+buffer, but must not escape their actual placeholder tokens.
+
+Nested builders are expanded without rescanning their completed output; escapes
+are therefore consumed once. Retained binary driver parameters share a single
+dialect placeholder counter across nested builders; inline values and escaped
+question marks do not advance it. The grammar is shared by direct interpolation
+and execution's binary-binding path. A general prepared/parameterized execution
+mode is not yet available; it must preserve this grammar when added.
+
+Too many or too few arguments return `ErrPlaceholderCount`, without including
+query text or values in that error. This contract does not validate SQL syntax,
+server/session encoding settings or the safety of trusted raw SQL.
+
 ### InsertStmt adds data from struct
 
 {{ "ExampleInsertStmt_Record" | example }}
