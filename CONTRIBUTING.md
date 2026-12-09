@@ -68,3 +68,28 @@ processes, but only the root package touches databases.
 `TestTimeout` is quarantined because its 1ns deadline races statement
 completion; run it with `DBR_TEST_RACY_TIMEOUT=1`. See
 [#7](https://github.com/austintaylor/dbr/issues/7).
+
+## Continuous integration
+
+[`.github/workflows/test.yml`](.github/workflows/test.yml) runs only for pull
+requests, on standard GitHub-hosted `ubuntu-24.04` (amd64) runners using the same
+`test/compose.yaml` and `scripts/test-db.sh` as local development:
+
+- **unit**: vet and `go test -race` with SQLite only, on the `go.mod` minimum
+  Go version and current stable.
+- **integration**: one job per server backend (MySQL, PostgreSQL, SQL Server)
+  with `-race`; the job fails unless the test binary reports exactly that
+  backend as selected.
+- **coverage**: all backends together, publishing the complete-suite
+  statement coverage in the job summary and a `coverage.out` artifact kept for
+  7 days. Benchmarks are run once to keep them compiling.
+
+Database containers are disposable and torn down after each job. Workflows
+use `pull_request` (never `pull_request_target`), a read-only token, no
+secrets, SHA-pinned actions and digest-pinned images, and cancel superseded
+runs.
+
+Cost assumptions: standard GitHub-hosted runners are free for public
+repositories. Larger runners, artifact/cache storage beyond the free quota,
+and any cloud database resources are not; this workflow uses none of them
+except a short-lived coverage artifact.
