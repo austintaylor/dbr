@@ -186,6 +186,7 @@ func TestInterfaceLoader(t *testing.T) {
 
 func TestPostgresArray(t *testing.T) {
 	sess := postgresSession
+	requireSession(t, sess)
 	for _, v := range []string{
 		`DROP TABLE IF EXISTS array_table`,
 		`CREATE TABLE array_table (

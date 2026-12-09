@@ -16,6 +16,7 @@ func BenchmarkByteaBinaryEncode(b *testing.B) {
 }
 
 func benchmarkBytea(b *testing.B, sess *Session) {
+	requireSession(b, sess)
 	data := bytes.Repeat([]byte("0123456789"), 1000)
 	for _, v := range []string{
 		`DROP TABLE IF EXISTS bytea_table`,

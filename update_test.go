@@ -34,6 +34,7 @@ func BenchmarkUpdateMapSQL(b *testing.B) {
 
 func TestPostgresUpdateReturning(t *testing.T) {
 	sess := postgresSession
+	requireSession(t, sess)
 	reset(t, sess)
 
 	var ids []int

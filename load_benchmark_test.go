@@ -11,6 +11,7 @@ import (
 
 func BenchmarkLoadValues(b *testing.B) {
 	sess := mysqlSession
+	requireSession(b, sess)
 	for _, v := range []string{
 		`DROP TABLE IF EXISTS suggestions`,
 		`CREATE TABLE suggestions (
