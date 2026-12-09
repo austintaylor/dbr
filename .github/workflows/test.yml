@@ -18,8 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Minimum from go.mod plus the current stable release.
-        go: [go.mod, stable]
+        # The two Go releases currently supported by the Go team.
+        go: [oldstable, stable]
     env:
       DBR_TEST_BACKENDS: sqlite3
     steps:
@@ -28,8 +28,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: ${{ matrix.go != 'go.mod' && matrix.go || '' }}
-          go-version-file: ${{ matrix.go == 'go.mod' && 'go.mod' || '' }}
+          go-version: ${{ matrix.go }}
       - name: gofmt
         if: matrix.go == 'stable'
         run: |
@@ -37,6 +36,17 @@ jobs:
           if [ -n "$unformatted" ]; then echo "::warning::gofmt needed: $unformatted"; fi
       - run: go vet ./...
       - run: go test -race -count=1 ./...
+      - name: Consumer build excludes test drivers
+        run: |
+          mkdir -p "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
+          go mod init example.com/consumer
+          printf 'package main\n\nimport (\n\t"github.com/gocraft/dbr/v2"\n\t_ "github.com/gocraft/dbr/v2/opentracing"\n)\n\nfunc main() { _ = dbr.Select("1") }\n' > main.go
+          go mod edit -require=github.com/gocraft/dbr/v2@v2.0.0 -replace=github.com/gocraft/dbr/v2="$GITHUB_WORKSPACE"
+          go mod tidy
+          go build ./...
+          if go list -deps ./... | grep -E 'go-sql-driver|lib/pq|go-sqlite3|go-mssqldb|testify|sqlmock|sqlx'; then
+            echo "::error::test-only dependency leaked into consumer build"; exit 1
+          fi
 
   integration:
     name: integration (${{ matrix.backend }})
