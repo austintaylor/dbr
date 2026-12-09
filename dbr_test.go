@@ -81,8 +81,11 @@ func TestMain(m *testing.M) {
 }
 
 func selectedTestBackends() (map[string]bool, error) {
+	return parseTestBackends(os.Getenv(testBackendsEnv))
+}
+
+func parseTestBackends(raw string) (map[string]bool, error) {
 	selected := map[string]bool{}
-	raw := strings.TrimSpace(os.Getenv(testBackendsEnv))
 	if raw == "" {
 		for _, b := range testBackends {
 			if b.dsnEnv == "" || b.dsn != "" {
@@ -108,6 +111,9 @@ func selectedTestBackends() (map[string]bool, error) {
 		default:
 			return nil, fmt.Errorf("%s: unknown backend %q (want mysql, postgres, sqlite3, mssql or all)", testBackendsEnv, name)
 		}
+	}
+	if len(selected) == 0 {
+		return nil, fmt.Errorf("%s=%q names no backends (want mysql, postgres, sqlite3, mssql or all)", testBackendsEnv, raw)
 	}
 	return selected, nil
 }
@@ -161,6 +167,21 @@ func requireSession(tb testing.TB, sess *Session) {
 	if sess == nil {
 		tb.Skipf("backend not selected; set %s (see CONTRIBUTING.md)", testBackendsEnv)
 	}
+}
+
+func TestParseTestBackends(t *testing.T) {
+	for _, raw := range []string{",", " , ", " "} {
+		_, err := parseTestBackends(raw)
+		require.Error(t, err, "selector %q", raw)
+	}
+
+	selected, err := parseTestBackends(" MySQL, ,sqlite3 ")
+	require.NoError(t, err)
+	require.Equal(t, map[string]bool{"mysql": true, "sqlite3": true}, selected)
+
+	selected, err = parseTestBackends("")
+	require.NoError(t, err)
+	require.True(t, selected["sqlite3"])
 }
 
 type dbrPerson struct {
