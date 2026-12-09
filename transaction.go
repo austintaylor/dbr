@@ -23,7 +23,7 @@ func (tx *Tx) GetTimeout() time.Duration {
 func (sess *Session) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) {
 	tx, err := sess.Connection.BeginTx(ctx, opts)
 	if err != nil {
-		return nil, sess.EventErr("dbr.begin.error", err)
+		return nil, diagnosticError(sess.EventReceiver, "dbr.begin.error", err, nil)
 	}
 	sess.Event("dbr.begin")
 
@@ -44,7 +44,7 @@ func (sess *Session) Begin() (*Tx, error) {
 func (tx *Tx) Commit() error {
 	err := tx.Tx.Commit()
 	if err != nil {
-		return tx.EventErr("dbr.commit.error", err)
+		return diagnosticError(tx.EventReceiver, "dbr.commit.error", err, nil)
 	}
 	tx.Event("dbr.commit")
 	return nil
@@ -54,7 +54,7 @@ func (tx *Tx) Commit() error {
 func (tx *Tx) Rollback() error {
 	err := tx.Tx.Rollback()
 	if err != nil {
-		return tx.EventErr("dbr.rollback", err)
+		return diagnosticError(tx.EventReceiver, "dbr.rollback", err, nil)
 	}
 	tx.Event("dbr.rollback")
 	return nil
@@ -72,7 +72,7 @@ func (tx *Tx) RollbackUnlessCommitted() {
 	if err == sql.ErrTxDone {
 		// ok
 	} else if err != nil {
-		tx.EventErr("dbr.rollback_unless_committed", err)
+		diagnosticError(tx.EventReceiver, "dbr.rollback_unless_committed", err, nil)
 	} else {
 		tx.Event("dbr.rollback")
 	}

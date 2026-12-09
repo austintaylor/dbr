@@ -13,6 +13,14 @@ type interpolator struct {
 	Dialect
 	IgnoreBinary bool
 	N            int
+	telemetry    Buffer
+}
+
+func (i *interpolator) WriteString(s string) (int, error) {
+	if i.telemetry != nil {
+		i.telemetry.WriteString(s)
+	}
+	return i.Buffer.WriteString(s)
 }
 
 // InterpolateForDialect replaces each unescaped ? in query with its corresponding
@@ -128,6 +136,14 @@ func (i *interpolator) encodePlaceholder(value interface{}, topLevel bool) error
 			i.WriteString(")")
 		}
 		return nil
+	}
+
+	// Record a value marker without evaluating a Builder or Valuer a second time.
+	// A slice is represented by one marker, independent of its length.
+	if telemetry := i.telemetry; telemetry != nil {
+		telemetry.WriteString(placeholder)
+		i.telemetry = nil
+		defer func() { i.telemetry = telemetry }()
 	}
 
 	if valuer, ok := value.(driver.Valuer); ok {

@@ -127,10 +127,11 @@ func buildLike(d Dialect, buf Buffer, column, pattern string, isNot bool, escape
 	} else {
 		buf.WriteString(" LIKE ")
 	}
-	buf.WriteString(d.EncodeString(pattern))
+	buf.WriteString(placeholder)
+	buf.WriteValue(pattern)
 	if len(escape) > 0 {
-		buf.WriteString(" ESCAPE ")
-		buf.WriteString(d.EncodeString(escape[0]))
+		buf.WriteString(" ESCAPE " + placeholder)
+		buf.WriteValue(escape[0])
 	}
 	return nil
 }

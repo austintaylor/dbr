@@ -10,6 +10,9 @@ import (
 
 // EventReceiver provides an embeddable implementation of dbr.TracingEventReceiver
 // powered by opentracing-go.
+// When called by dbr, statements contain placeholders and errors are redacted
+// unless the enclosing receiver explicitly enables unsafe query diagnostics.
+// Direct calls must supply their own sanitized statements and errors.
 type EventReceiver struct{}
 
 // SpanStart starts a new query span from ctx, then returns a new context with the new span.

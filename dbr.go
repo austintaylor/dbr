@@ -105,6 +105,30 @@ type Runner interface {
 	QueryContext(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error)
 }
 
+func queryInterpolator(d Dialect, log EventReceiver) *interpolator {
+	i := &interpolator{Buffer: NewBuffer(), Dialect: d, IgnoreBinary: true}
+	if !unsafeQueryDiagnostics(log) {
+		i.telemetry = NewBuffer()
+	}
+	return i
+}
+
+func (i *interpolator) diagnosticQuery() string {
+	if i.telemetry != nil {
+		return i.telemetry.String()
+	}
+	return i.String()
+}
+
+func interpolationError(log EventReceiver, event string, err error, i *interpolator) error {
+	fields := kvs{}
+	if unsafeQueryDiagnostics(log) {
+		fields["sql"] = i.String()
+		fields["args"] = fmt.Sprint(i.Value())
+	}
+	return diagnosticError(log, event, err, fields)
+}
+
 func exec(ctx context.Context, runner Runner, log EventReceiver, builder Builder, d Dialect) (sql.Result, error) {
 	timeout := runner.GetTimeout()
 	if timeout > 0 {
@@ -113,40 +137,34 @@ func exec(ctx context.Context, runner Runner, log EventReceiver, builder Builder
 		defer cancel()
 	}
 
-	i := interpolator{
-		Buffer:       NewBuffer(),
-		Dialect:      d,
-		IgnoreBinary: true,
-	}
+	i := queryInterpolator(d, log)
 	err := i.encodePlaceholder(builder, true)
 	query, value := i.String(), i.Value()
 	if err != nil {
-		return nil, log.EventErrKv("dbr.exec.interpolate", err, kvs{
-			"sql":  query,
-			"args": fmt.Sprint(value),
-		})
+		return nil, interpolationError(log, "dbr.exec.interpolate", err, i)
 	}
+	statement := i.diagnosticQuery()
 
 	startTime := time.Now()
 	defer func() {
 		log.TimingKv("dbr.exec", time.Since(startTime).Nanoseconds(), kvs{
-			"sql": query,
+			"sql": statement,
 		})
 	}()
 
 	traceImpl, hasTracingImpl := log.(TracingEventReceiver)
 	if hasTracingImpl {
-		ctx = traceImpl.SpanStart(ctx, "dbr.exec", query)
+		ctx = traceImpl.SpanStart(ctx, "dbr.exec", statement)
 		defer traceImpl.SpanFinish(ctx)
 	}
 
 	result, err := runner.ExecContext(ctx, query, value...)
 	if err != nil {
 		if hasTracingImpl {
-			traceImpl.SpanError(ctx, err)
+			traceImpl.SpanError(ctx, diagnosticSpanError(log, err))
 		}
-		return result, log.EventErrKv("dbr.exec.exec", err, kvs{
-			"sql": query,
+		return result, diagnosticError(log, "dbr.exec.exec", err, kvs{
+			"sql": statement,
 		})
 	}
 	return result, nil
@@ -156,44 +174,38 @@ func queryRows(ctx context.Context, runner Runner, log EventReceiver, builder Bu
 	// discard the timeout set in the runner, the context should not be canceled
 	// implicitly here but explicitly by the caller since the returned *sql.Rows
 	// may still listening to the context
-	i := interpolator{
-		Buffer:       NewBuffer(),
-		Dialect:      d,
-		IgnoreBinary: true,
-	}
+	i := queryInterpolator(d, log)
 	err := i.encodePlaceholder(builder, true)
 	query, value := i.String(), i.Value()
 	if err != nil {
-		return query, nil, log.EventErrKv("dbr.select.interpolate", err, kvs{
-			"sql":  query,
-			"args": fmt.Sprint(value),
-		})
+		return "", nil, interpolationError(log, "dbr.select.interpolate", err, i)
 	}
+	statement := i.diagnosticQuery()
 
 	startTime := time.Now()
 	defer func() {
 		log.TimingKv("dbr.select", time.Since(startTime).Nanoseconds(), kvs{
-			"sql": query,
+			"sql": statement,
 		})
 	}()
 
 	traceImpl, hasTracingImpl := log.(TracingEventReceiver)
 	if hasTracingImpl {
-		ctx = traceImpl.SpanStart(ctx, "dbr.select", query)
+		ctx = traceImpl.SpanStart(ctx, "dbr.select", statement)
 		defer traceImpl.SpanFinish(ctx)
 	}
 
 	rows, err := runner.QueryContext(ctx, query, value...)
 	if err != nil {
 		if hasTracingImpl {
-			traceImpl.SpanError(ctx, err)
+			traceImpl.SpanError(ctx, diagnosticSpanError(log, err))
 		}
-		return query, nil, log.EventErrKv("dbr.select.load.query", err, kvs{
-			"sql": query,
+		return statement, nil, diagnosticError(log, "dbr.select.load.query", err, kvs{
+			"sql": statement,
 		})
 	}
 
-	return query, rows, nil
+	return statement, rows, nil
 }
 
 func query(ctx context.Context, runner Runner, log EventReceiver, builder Builder, d Dialect, dest interface{}) (int, error) {
@@ -210,7 +222,7 @@ func query(ctx context.Context, runner Runner, log EventReceiver, builder Builde
 	}
 	count, err := Load(rows, dest)
 	if err != nil {
-		return 0, log.EventErrKv("dbr.select.load.scan", err, kvs{
+		return 0, diagnosticError(log, "dbr.select.load.scan", err, kvs{
 			"sql": query,
 		})
 	}

@@ -22,6 +22,45 @@ import "github.com/gocraft/dbr/v2"
 * SQLite3
 * MsSQL
 
+## Query logging and tracing
+
+Query receivers (including OpenTracing) receive placeholder SQL by default, even
+though execution still uses client-side interpolation. Argument values and the
+`args` field are omitted. Slices use one `?` marker for the whole collection;
+binary arguments retain dialect placeholders. This diagnostic statement is not
+intended for replay. `Like`/`NotLike` patterns and `ESCAPE` values use placeholders
+in `Build` output and diagnostics; executed SQL remains interpolated.
+
+Query, scan, and transaction errors sent to receivers contain only an operation
+name and a redaction notice, without wrapping the original error. Driver errors
+and scanner/valuer errors can repeat sensitive data. Callers still receive the
+original errors, so applications must also avoid logging returned errors
+indiscriminately. Default-mode receiver error return values are ignored.
+`Rows`/`Iterate` errors after the query returns go directly to the caller, not
+through query telemetry.
+
+The existing receiver interfaces and event names are unchanged. To temporarily
+restore legacy diagnostics during migration, explicitly implement
+`UnsafeQueryDiagnosticReceiver` on your receiver:
+
+```go
+func (*DebugReceiver) UnsafeQueryDiagnostics() bool { return true }
+```
+
+This opts both logging and tracing into interpolated SQL, raw interpolation
+arguments, original errors, and receiver error replacement. It can disclose
+secrets; use only in controlled debugging environments, never ordinary telemetry.
+Receiver options must remain fixed for the duration of an operation.
+
+**Boundary:** this is value omission, not a SQL sanitizer. Literal SQL passed to
+`*BySql`, `Expr`, raw conditions/suffixes, identifiers, comments, and SQL text
+written by custom builders is retained verbatim and may contain secrets. Custom
+builders must use placeholders plus `Buffer.WriteValue` for sensitive values,
+not `EncodeString` or string concatenation. Builder-generated structural literals
+(such as limits and boolean constants) remain visible. Direct driver calls,
+`InterpolateForDialect`, and direct calls to tracing adapters are outside this
+contract; their callers must control the content themselves.
+
 ## Examples
 
 See [godoc](https://godoc.org/github.com/gocraft/dbr) for more examples.

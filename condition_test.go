@@ -65,33 +65,33 @@ func TestCondition(t *testing.T) {
 		},
 		{
 			cond:  Like("a", "%BLAH%", "#"),
-			query: "`a` LIKE '%BLAH%' ESCAPE '#'",
-			value: nil,
+			query: "`a` LIKE ? ESCAPE ?",
+			value: []interface{}{"%BLAH%", "#"},
 		},
 		{
 			cond:  Like("a", "%50#%%", "#"),
-			query: "`a` LIKE '%50#%%' ESCAPE '#'",
-			value: nil,
+			query: "`a` LIKE ? ESCAPE ?",
+			value: []interface{}{"%50#%%", "#"},
 		},
 		{
 			cond:  NotLike("a", "%BLAH%", "#"),
-			query: "`a` NOT LIKE '%BLAH%' ESCAPE '#'",
-			value: nil,
+			query: "`a` NOT LIKE ? ESCAPE ?",
+			value: []interface{}{"%BLAH%", "#"},
 		},
 		{
 			cond:  NotLike("a", "%50#%%", "#"),
-			query: "`a` NOT LIKE '%50#%%' ESCAPE '#'",
-			value: nil,
+			query: "`a` NOT LIKE ? ESCAPE ?",
+			value: []interface{}{"%50#%%", "#"},
 		},
 		{
 			cond:  Like("a", "_x_"),
-			query: "`a` LIKE '_x_'",
-			value: nil,
+			query: "`a` LIKE ?",
+			value: []interface{}{"_x_"},
 		},
 		{
 			cond:  NotLike("a", "_x_"),
-			query: "`a` NOT LIKE '_x_'",
-			value: nil,
+			query: "`a` NOT LIKE ?",
+			value: []interface{}{"_x_"},
 		},
 	} {
 		buf := NewBuffer()
