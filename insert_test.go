@@ -26,6 +26,7 @@ func TestInsertStmt(t *testing.T) {
 
 func TestPostgresReturning(t *testing.T) {
 	sess := postgresSession
+	requireSession(t, sess)
 	reset(t, sess)
 
 	var person dbrPerson

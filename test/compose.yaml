@@ -1,0 +1,55 @@
+# Disposable databases for dbr integration tests. Credentials here are
+# throwaway test values for local containers only; never reuse them.
+# Start/stop with scripts/test-db.sh (see CONTRIBUTING.md). CI uses this file too.
+name: dbr-test
+
+services:
+  mysql:
+    image: mysql:8.4@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378
+    environment:
+      MYSQL_DATABASE: dbr_test
+      MYSQL_ROOT_PASSWORD: dbr-test-root
+    ports:
+      - "127.0.0.1:${DBR_TEST_MYSQL_PORT:-33306}:3306"
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      # TCP ping fails until initialization finishes and the real server starts.
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pdbr-test-root"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  postgres:
+    image: postgres:18-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
+    environment:
+      POSTGRES_DB: dbr_test
+      POSTGRES_USER: dbr
+      POSTGRES_PASSWORD: dbr-test-password
+    ports:
+      - "127.0.0.1:${DBR_TEST_POSTGRES_PORT:-55432}:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dbr", "-d", "dbr_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  mssql:
+    # SQL Server images are amd64-only; on Apple Silicon this runs under
+    # emulation and may be slow or unavailable (see CONTRIBUTING.md).
+    image: mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04@sha256:05644dad1266ca3d445d1e8f6d2ebb9a6a03df9a39376e0f7b48917356dca9d9
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: dbr-Test-Passw0rd
+    ports:
+      - "127.0.0.1:${DBR_TEST_MSSQL_PORT:-14330}:1433"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 5s
+      timeout: 10s
+      retries: 60
+      start_period: 20s
