@@ -44,6 +44,11 @@ allow-list. Do not feed request strings directly to raw SQL APIs.
 `I("table.column")` means a qualified name; `Ident{"table.column"}` means one
 literal name containing a dot. Neither parses SQL expressions or prequoted names.
 Use raw `"*"` / `"COUNT(*)"` for those expressions, not `I("*")`.
+Quoting does not escape `?` placeholders. Wrap literal names, components and
+aliases containing `?` with `EscapePlaceholders` before passing them to `I`,
+`Ident`, `As` or string identifier arguments, e.g.
+`Ident{"t", EscapePlaceholders(name)}.As(EscapePlaceholders(alias))`; explicit
+`?`/`??` in templates keep their meaning.
 Custom dialects can implement the optional `QuoteIdentPart(string) string` method
 to support literal dots with `Ident` and `As` aliases; otherwise those components
 return an error.
