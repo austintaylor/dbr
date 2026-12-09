@@ -6,8 +6,8 @@ import (
 )
 
 // EventReceiver gets events from dbr methods for logging purposes.
-// Query SQL contains placeholders by default, not argument values. Query and
-// transaction errors are redacted; the original error is returned to the caller.
+// Unless unsafe diagnostics are enabled, query SQL contains placeholders, errors
+// are redacted, and the original error is returned to the caller.
 type EventReceiver interface {
 	Event(eventName string)
 	EventKv(eventName string, kvs map[string]string)
@@ -29,9 +29,9 @@ func unsafeQueryDiagnostics(log EventReceiver) bool {
 	return ok && receiver.UnsafeQueryDiagnostics()
 }
 
-func diagnosticError(log EventReceiver, event string, err error, fields map[string]string) error {
+func diagnosticError(log EventReceiver, event string, err error, fields map[string]string, unsafe bool) error {
 	reported := err
-	if !unsafeQueryDiagnostics(log) {
+	if !unsafe {
 		// Do not retain or wrap err: receivers may inspect its concrete fields.
 		reported = errors.New(event + ": error details redacted")
 	}
@@ -41,14 +41,14 @@ func diagnosticError(log EventReceiver, event string, err error, fields map[stri
 	} else {
 		result = log.EventErrKv(event, reported, fields)
 	}
-	if unsafeQueryDiagnostics(log) {
+	if unsafe {
 		return result
 	}
 	return err
 }
 
-func diagnosticSpanError(log EventReceiver, err error) error {
-	if unsafeQueryDiagnostics(log) {
+func diagnosticSpanError(err error, unsafe bool) error {
+	if unsafe {
 		return err
 	}
 	return errors.New("dbr: query error details redacted")

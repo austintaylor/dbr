@@ -30,9 +30,14 @@ though execution still uses client-side interpolation. Argument values and the
 binary arguments retain dialect placeholders. This diagnostic statement is not
 intended for replay. `Like`/`NotLike` patterns and `ESCAPE` values use placeholders
 in `Build` output and diagnostics; executed SQL remains interpolated.
+LIKE patterns and ESCAPE strings retain the `??` to literal `?` convention,
+decoded once by the normal left-to-right scanner. Lone/odd `?` runs now fail
+locally with `ErrPlaceholderCount` instead of consuming unrelated builder values.
+Use `EscapePlaceholders` when passing literal patterns or escape strings.
 
-Query, scan, and transaction errors sent to receivers contain only an operation
-name and a redaction notice, without wrapping the original error. Driver errors
+Query, scan, and transaction error events contain only an operation name and a
+redaction notice; span errors contain a generic redaction notice. Neither retains
+the original error or its classification. Driver errors
 and scanner/valuer errors can repeat sensitive data. Callers still receive the
 original errors, so applications must also avoid logging returned errors
 indiscriminately. Default-mode receiver error return values are ignored.
@@ -50,7 +55,8 @@ func (*DebugReceiver) UnsafeQueryDiagnostics() bool { return true }
 This opts both logging and tracing into interpolated SQL, raw interpolation
 arguments, original errors, and receiver error replacement. It can disclose
 secrets; use only in controlled debugging environments, never ordinary telemetry.
-Receiver options must remain fixed for the duration of an operation.
+The option is sampled once per query operation (including a Load's scan);
+changes affect subsequent operations, not in-flight query diagnostics.
 
 **Boundary:** this is value omission, not a SQL sanitizer. Literal SQL passed to
 `*BySql`, `Expr`, raw conditions/suffixes, identifiers, comments, and SQL text

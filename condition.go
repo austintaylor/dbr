@@ -121,6 +121,10 @@ func Lte(column string, value interface{}) Builder {
 }
 
 func buildLike(d Dialect, buf Buffer, column, pattern string, isNot bool, escape []string) error {
+	pattern, err := InterpolateForDialect(pattern, nil, d)
+	if err != nil {
+		return err
+	}
 	buf.WriteString(d.QuoteIdent(column))
 	if isNot {
 		buf.WriteString(" NOT LIKE ")
@@ -130,8 +134,12 @@ func buildLike(d Dialect, buf Buffer, column, pattern string, isNot bool, escape
 	buf.WriteString(placeholder)
 	buf.WriteValue(pattern)
 	if len(escape) > 0 {
+		literal, err := InterpolateForDialect(escape[0], nil, d)
+		if err != nil {
+			return err
+		}
 		buf.WriteString(" ESCAPE " + placeholder)
-		buf.WriteValue(escape[0])
+		buf.WriteValue(literal)
 	}
 	return nil
 }
