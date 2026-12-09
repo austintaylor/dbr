@@ -59,7 +59,8 @@ var escapedPlaceholder = strings.Repeat(placeholder, 2)
 // Use it for literal text embedded in raw SQL, or before passing literal names
 // and comment text to builders (for example I(EscapePlaceholders(name))).
 // Existing manually escaped ?? fragments need no changes and must not be
-// escaped again. Bound values do not need escaping.
+// escaped again. Ordinary bound values do not need escaping; Like/NotLike
+// strings retain legacy template decoding during Build.
 func EscapePlaceholders(literal string) string {
 	return strings.ReplaceAll(literal, placeholder, escapedPlaceholder)
 }

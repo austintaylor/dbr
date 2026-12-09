@@ -120,8 +120,8 @@ Select("*").Comment(EscapePlaceholders("why?"))
 ```
 
 The same rules apply to fragments supplied to builders, including identifiers,
-aliases, comments, raw column/table expressions and SQL values inlined during
-`Build` (such as `Like` patterns). For example,
+aliases, comments, raw column/table expressions and LIKE/ESCAPE strings (decoded
+during `Build` before binding). For example,
 `Like("name", EscapePlaceholders("%why?%"))` escapes a literal pattern, whereas
 `Eq("name", "why?")` already carries its data as an argument and needs no escaping.
 Custom builders must escape literal fragments once before writing them into a
