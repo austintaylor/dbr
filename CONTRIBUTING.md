@@ -71,8 +71,8 @@ completion; run it with `DBR_TEST_RACY_TIMEOUT=1`. See
 
 ## Continuous integration
 
-[`.github/workflows/test.yml`](.github/workflows/test.yml) runs on standard
-GitHub-hosted `ubuntu-24.04` (amd64) runners using the same
+[`.github/workflows/test.yml`](.github/workflows/test.yml) runs only for pull
+requests, on standard GitHub-hosted `ubuntu-24.04` (amd64) runners using the same
 `test/compose.yaml` and `scripts/test-db.sh` as local development:
 
 - **unit**: vet and `go test -race` with SQLite only, on Go `oldstable` and
