@@ -1,0 +1,105 @@
+name: test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: unit (go ${{ matrix.go }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # Minimum from go.mod plus the current stable release.
+        go: [go.mod, stable]
+    env:
+      DBR_TEST_BACKENDS: sqlite3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go != 'go.mod' && matrix.go || '' }}
+          go-version-file: ${{ matrix.go == 'go.mod' && 'go.mod' || '' }}
+      - name: gofmt
+        if: matrix.go == 'stable'
+        run: |
+          unformatted=$(gofmt -l $(git ls-files '*.go'))
+          if [ -n "$unformatted" ]; then echo "::warning::gofmt needed: $unformatted"; fi
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+
+  integration:
+    name: integration (${{ matrix.backend }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [mysql, postgres, mssql]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - name: Test against ${{ matrix.backend }}
+        run: |
+          scripts/test-db.sh test ${{ matrix.backend }} -- -race -v ./... 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
+      - name: Verify backend ran
+        run: |
+          grep -x "dbr test backends: ${{ matrix.backend }}" test.log
+      - name: Database logs
+        if: failure()
+        run: docker compose -f test/compose.yaml logs --no-color
+      - if: always()
+        run: scripts/test-db.sh down
+
+  coverage:
+    name: coverage (all backends)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - name: Test all backends with coverage
+        run: |
+          scripts/test-db.sh test all -- -v -coverpkg=./... -coverprofile=coverage.out ./... 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
+      - name: Verify all backends ran
+        run: |
+          grep -x "dbr test backends: mysql,postgres,sqlite3,mssql" test.log
+      - name: Benchmarks compile and run once
+        run: |
+          eval "$(scripts/test-db.sh env all)"
+          go test -run '^$' -bench . -benchtime 1x ./...
+      - name: Coverage summary
+        run: |
+          total=$(go tool cover -func=coverage.out | awk '/^total:/{print $3}')
+          echo "Total statement coverage across all backends: **$total**" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: coverage.out
+          retention-days: 7
+      - name: Database logs
+        if: failure()
+        run: docker compose -f test/compose.yaml logs --no-color
+      - if: always()
+        run: scripts/test-db.sh down
