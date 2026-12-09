@@ -18,9 +18,13 @@ const (
 )
 
 func quoteIdent(s, quote string) string {
-	part := strings.SplitN(s, ".", 2)
-	if len(part) == 2 {
-		return quoteIdent(part[0], quote) + "." + quoteIdent(part[1], quote)
+	parts := strings.Split(s, ".")
+	for i, part := range parts {
+		parts[i] = quoteIdentPart(part, quote)
 	}
-	return quote + s + quote
+	return strings.Join(parts, ".")
+}
+
+func quoteIdentPart(s, quote string) string {
+	return quote + strings.ReplaceAll(s, quote, quote+quote) + quote
 }

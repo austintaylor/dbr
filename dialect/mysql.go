@@ -12,6 +12,11 @@ func (d mysql) QuoteIdent(s string) string {
 	return quoteIdent(s, "`")
 }
 
+// QuoteIdentPart quotes one identifier without interpreting dots.
+func (d mysql) QuoteIdentPart(s string) string {
+	return quoteIdentPart(s, "`")
+}
+
 func (d mysql) EncodeString(s string) string {
 	var buf strings.Builder
 

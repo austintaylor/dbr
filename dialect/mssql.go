@@ -12,6 +12,11 @@ func (d mssql) QuoteIdent(s string) string {
 	return quoteIdent(s, `"`)
 }
 
+// QuoteIdentPart quotes one identifier without interpreting dots.
+func (d mssql) QuoteIdentPart(s string) string {
+	return quoteIdentPart(s, `"`)
+}
+
 func (d mssql) EncodeString(s string) string {
 	return `'` + strings.Replace(s, `'`, `''`, -1) + `'`
 }

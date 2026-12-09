@@ -68,8 +68,7 @@ func (cb CaseBuildFunc) As(alias string) Builder {
 			return err
 		}
 		buf.WriteString(" AS ")
-		buf.WriteString(d.QuoteIdent(alias))
-		return nil
+		return (Ident{alias}).Build(d, buf)
 	})
 }
 
