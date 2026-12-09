@@ -48,7 +48,7 @@ func buildCmp(d Dialect, buf Buffer, pred string, column string, value interface
 
 // Eq is `=`.
 // When value is nil, it will be translated to `IS NULL`.
-// When value is a slice, it will be translated to `IN`.
+// When value is a slice that is not a Builder, it will be translated to `IN`.
 // Otherwise it will be translated to `=`.
 func Eq(column string, value interface{}) Builder {
 	return BuildFunc(func(d Dialect, buf Buffer) error {
@@ -58,7 +58,8 @@ func Eq(column string, value interface{}) Builder {
 			return nil
 		}
 		v := reflect.ValueOf(value)
-		if v.Kind() == reflect.Slice {
+		_, isBuilder := value.(Builder)
+		if v.Kind() == reflect.Slice && !isBuilder {
 			if v.Len() == 0 {
 				buf.WriteString(d.EncodeBool(false))
 				return nil
@@ -71,7 +72,7 @@ func Eq(column string, value interface{}) Builder {
 
 // Neq is `!=`.
 // When value is nil, it will be translated to `IS NOT NULL`.
-// When value is a slice, it will be translated to `NOT IN`.
+// When value is a slice that is not a Builder, it will be translated to `NOT IN`.
 // Otherwise it will be translated to `!=`.
 func Neq(column string, value interface{}) Builder {
 	return BuildFunc(func(d Dialect, buf Buffer) error {
@@ -81,7 +82,8 @@ func Neq(column string, value interface{}) Builder {
 			return nil
 		}
 		v := reflect.ValueOf(value)
-		if v.Kind() == reflect.Slice {
+		_, isBuilder := value.(Builder)
+		if v.Kind() == reflect.Slice && !isBuilder {
 			if v.Len() == 0 {
 				buf.WriteString(d.EncodeBool(true))
 				return nil

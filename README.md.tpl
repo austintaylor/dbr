@@ -45,13 +45,38 @@ allow-list. Do not feed request strings directly to raw SQL APIs.
 literal name containing a dot. Neither parses SQL expressions or prequoted names.
 Use raw `"*"` / `"COUNT(*)"` for those expressions, not `I("*")`.
 Custom dialects can implement the optional `QuoteIdentPart(string) string` method
-to support literal dots with `Ident`; otherwise those components return an error.
+to support literal dots with `Ident` and `As` aliases; otherwise those components
+return an error.
 SQL Server continues to use double-quoted identifiers and requires
 `QUOTED_IDENTIFIER ON`.
 
 ### Allow-listed dynamic columns and sorting
 
-{{ "ExampleIdent" | example }}
+```go
+columns := map[string]Ident{
+	"name":    {"people", "display.name"},
+	"created": {"people", "created_at"},
+}
+column, ok := columns[requestedColumn]
+if !ok {
+	return fmt.Errorf("unsupported column")
+}
+var direction string
+switch requestedDirection {
+case "asc":
+	direction = "ASC"
+case "desc":
+	direction = "DESC"
+default:
+	return fmt.Errorf("unsupported direction")
+}
+query := sess.Select(column).From(I("people"))
+query.Order = append(query.Order, Expr("? "+direction, column))
+```
+
+Here both the column and the direction come from fixed application choices.
+The `Expr` template is trusted SQL; its identifier argument is explicitly quoted.
+See the executable `ExampleIdent` for generated SQL.
 
 ## Examples
 

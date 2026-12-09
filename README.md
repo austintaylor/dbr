@@ -45,7 +45,8 @@ allow-list. Do not feed request strings directly to raw SQL APIs.
 literal name containing a dot. Neither parses SQL expressions or prequoted names.
 Use raw `"*"` / `"COUNT(*)"` for those expressions, not `I("*")`.
 Custom dialects can implement the optional `QuoteIdentPart(string) string` method
-to support literal dots with `Ident`; otherwise those components return an error.
+to support literal dots with `Ident` and `As` aliases; otherwise those components
+return an error.
 SQL Server continues to use double-quoted identifiers and requires
 `QUOTED_IDENTIFIER ON`.
 

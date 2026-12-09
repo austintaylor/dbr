@@ -76,7 +76,6 @@ func (b *SelectStmt) Build(d Dialect, buf Buffer) error {
 		}
 		switch col := col.(type) {
 		case string:
-			// FIXME: no quote ident
 			buf.WriteString(col)
 		default:
 			buf.WriteString(placeholder)
@@ -88,7 +87,6 @@ func (b *SelectStmt) Build(d Dialect, buf Buffer) error {
 		buf.WriteString(" FROM ")
 		switch table := b.Table.(type) {
 		case string:
-			// FIXME: no quote ident
 			buf.WriteString(table)
 		default:
 			buf.WriteString(placeholder)
@@ -198,7 +196,6 @@ func (b *SelectStmt) addMSSQLLimits(buf Buffer) {
 		col := b.Column[0]
 		switch col := col.(type) {
 		case string:
-			// FIXME: no quote ident
 			buf.WriteString(col)
 		default:
 			buf.WriteString(placeholder)

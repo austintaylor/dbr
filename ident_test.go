@@ -30,6 +30,9 @@ func TestIdentifierBuilders(t *testing.T) {
 				{Ident{"schema", "table.name"}, q + "schema" + q + "." + q + "table.name" + q},
 				{I("a" + q).As("alias." + q), q + "a" + q + q + q + " AS " + q + "alias." + q + q + q},
 				{Ident{"table.name"}.As("result"), q + "table.name" + q + " AS " + q + "result" + q},
+				{Eq("a", Ident{"b"}), q + "a" + q + " = " + q + "b" + q},
+				{Neq("a", Ident{"b"}), q + "a" + q + " != " + q + "b" + q},
+				{Case(When(Eq("a", 1), 2)).As("result." + q), "CASE WHEN (" + q + "a" + q + " = 1) THEN 2 END AS " + q + "result." + q + q + q},
 				{Select("COUNT(*)").As("count.total"), "(SELECT COUNT(*)) AS " + q + "count.total" + q},
 			} {
 				got, err := InterpolateForDialect("?", []interface{}{test.builder}, d.Dialect)
@@ -52,9 +55,14 @@ func TestIdentifierCustomDialect(t *testing.T) {
 	_, err = InterpolateForDialect("?", []interface{}{Ident{"table.name"}}, d)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "does not support literal dots")
-	_, err = InterpolateForDialect("?", []interface{}{Ident{}}, d)
+	for _, builder := range []Builder{Ident{}, Ident(nil), Eq("a", Ident{}), Neq("a", Ident(nil))} {
+		_, err = InterpolateForDialect("?", []interface{}{builder}, d)
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "requires at least one component")
+	}
+	_, err = InterpolateForDialect("?", []interface{}{Case(Else(1)).As("result.name")}, d)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "requires at least one component")
+	require.Contains(t, err.Error(), "does not support literal dots")
 }
 
 func TestIdentifierCRUD(t *testing.T) {
@@ -85,7 +93,7 @@ func TestIdentifierCRUD(t *testing.T) {
 
 	_, err = db.Exec(`CREATE TABLE "dotted.table" ("display.name" TEXT)`)
 	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO "dotted.table" VALUES ('z'), ('a')`)
+	_, err = db.Exec(`INSERT INTO "dotted.table" VALUES ('a'), ('z')`)
 	require.NoError(t, err)
 	query := sess.Select(Ident{"display.name"}.As("result.name")).From(Ident{"dotted.table"})
 	query.Order = append(query.Order, Expr("? DESC", Ident{"display.name"}))
