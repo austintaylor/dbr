@@ -22,6 +22,8 @@ import "github.com/gocraft/dbr/v2"
 * SQLite3
 * MsSQL
 
+`NullTime` expects drivers to return `time.Time` values. With MySQL, include `parseTime=true` in the DSN; textual date/time values are not parsed.
+
 ## Examples
 
 See [godoc](https://godoc.org/github.com/gocraft/dbr) for more examples.
