@@ -13,6 +13,14 @@ type interpolator struct {
 	Dialect
 	IgnoreBinary bool
 	N            int
+	telemetry    Buffer
+}
+
+func (i *interpolator) WriteString(s string) (int, error) {
+	if i.telemetry != nil {
+		i.telemetry.WriteString(s)
+	}
+	return i.Buffer.WriteString(s)
 }
 
 // InterpolateForDialect replaces each unescaped ? in query with its corresponding
@@ -51,7 +59,8 @@ var escapedPlaceholder = strings.Repeat(placeholder, 2)
 // Use it for literal text embedded in raw SQL, or before passing literal names
 // and comment text to builders (for example I(EscapePlaceholders(name))).
 // Existing manually escaped ?? fragments need no changes and must not be
-// escaped again. Bound values do not need escaping.
+// escaped again. Ordinary bound values do not need escaping; Like/NotLike
+// strings retain legacy template decoding during Build.
 func EscapePlaceholders(literal string) string {
 	return strings.ReplaceAll(literal, placeholder, escapedPlaceholder)
 }
@@ -128,6 +137,14 @@ func (i *interpolator) encodePlaceholder(value interface{}, topLevel bool) error
 			i.WriteString(")")
 		}
 		return nil
+	}
+
+	// Record a value marker without evaluating a Builder or Valuer a second time.
+	// A slice is represented by one marker, independent of its length.
+	if telemetry := i.telemetry; telemetry != nil {
+		telemetry.WriteString(placeholder)
+		i.telemetry = nil
+		defer func() { i.telemetry = telemetry }()
 	}
 
 	if valuer, ok := value.(driver.Valuer); ok {

@@ -22,6 +22,51 @@ import "github.com/gocraft/dbr/v2"
 * SQLite3
 * MsSQL
 
+## Query logging and tracing
+
+Query receivers (including OpenTracing) receive placeholder SQL by default, even
+though execution still uses client-side interpolation. Argument values and the
+`args` field are omitted. Slices use one `?` marker for the whole collection;
+binary arguments retain dialect placeholders. This diagnostic statement is not
+intended for replay. `Like`/`NotLike` patterns and `ESCAPE` values use placeholders
+in `Build` output and diagnostics; executed SQL remains interpolated.
+LIKE patterns and ESCAPE strings retain the `??` to literal `?` convention,
+decoded once by the normal left-to-right scanner. Lone/odd `?` runs now fail
+locally with `ErrPlaceholderCount` instead of consuming unrelated builder values.
+Use `EscapePlaceholders` when passing literal patterns or escape strings.
+
+Query, scan, and transaction error events contain only an operation name and a
+redaction notice; span errors contain a generic redaction notice. Neither retains
+the original error or its classification. Driver errors
+and scanner/valuer errors can repeat sensitive data. Callers still receive the
+original errors, so applications must also avoid logging returned errors
+indiscriminately. Default-mode receiver error return values are ignored.
+`Rows`/`Iterate` errors after the query returns go directly to the caller, not
+through query telemetry.
+
+The existing receiver interfaces and event names are unchanged. To temporarily
+restore legacy diagnostics during migration, explicitly implement
+`UnsafeQueryDiagnosticReceiver` on your receiver:
+
+```go
+func (*DebugReceiver) UnsafeQueryDiagnostics() bool { return true }
+```
+
+This opts both logging and tracing into interpolated SQL, raw interpolation
+arguments, original errors, and receiver error replacement. It can disclose
+secrets; use only in controlled debugging environments, never ordinary telemetry.
+The option is sampled once per query operation (including a Load's scan);
+changes affect subsequent operations, not in-flight query diagnostics.
+
+**Boundary:** this is value omission, not a SQL sanitizer. Literal SQL passed to
+`*BySql`, `Expr`, raw conditions/suffixes, identifiers, comments, and SQL text
+written by custom builders is retained verbatim and may contain secrets. Custom
+builders must use placeholders plus `Buffer.WriteValue` for sensitive values,
+not `EncodeString` or string concatenation. Builder-generated structural literals
+(such as limits and boolean constants) remain visible. Direct driver calls,
+`InterpolateForDialect`, and direct calls to tracing adapters are outside this
+contract; their callers must control the content themselves.
+
 ## Examples
 
 See [godoc](https://godoc.org/github.com/gocraft/dbr) for more examples.
@@ -75,8 +120,8 @@ Select("*").Comment(EscapePlaceholders("why?"))
 ```
 
 The same rules apply to fragments supplied to builders, including identifiers,
-aliases, comments, raw column/table expressions and SQL values inlined during
-`Build` (such as `Like` patterns). For example,
+aliases, comments, raw column/table expressions and LIKE/ESCAPE strings (decoded
+during `Build` before binding). For example,
 `Like("name", EscapePlaceholders("%why?%"))` escapes a literal pattern, whereas
 `Eq("name", "why?")` already carries its data as an argument and needs no escaping.
 Custom builders must escape literal fragments once before writing them into a

@@ -1,8 +1,13 @@
 package dbr
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // EventReceiver gets events from dbr methods for logging purposes.
+// Unless unsafe diagnostics are enabled, query SQL contains placeholders, errors
+// are redacted, and the original error is returned to the caller.
 type EventReceiver interface {
 	Event(eventName string)
 	EventKv(eventName string, kvs map[string]string)
@@ -12,8 +17,46 @@ type EventReceiver interface {
 	TimingKv(eventName string, nanoseconds int64, kvs map[string]string)
 }
 
+// UnsafeQueryDiagnosticReceiver explicitly opts a receiver into legacy diagnostics:
+// interpolated SQL, interpolation arguments, original errors, and receiver error
+// replacement. These can contain secrets. Never enable this for ordinary telemetry.
+type UnsafeQueryDiagnosticReceiver interface {
+	UnsafeQueryDiagnostics() bool
+}
+
+func unsafeQueryDiagnostics(log EventReceiver) bool {
+	receiver, ok := log.(UnsafeQueryDiagnosticReceiver)
+	return ok && receiver.UnsafeQueryDiagnostics()
+}
+
+func diagnosticError(log EventReceiver, event string, err error, fields map[string]string, unsafe bool) error {
+	reported := err
+	if !unsafe {
+		// Do not retain or wrap err: receivers may inspect its concrete fields.
+		reported = errors.New(event + ": error details redacted")
+	}
+	var result error
+	if fields == nil {
+		result = log.EventErr(event, reported)
+	} else {
+		result = log.EventErrKv(event, reported, fields)
+	}
+	if unsafe {
+		return result
+	}
+	return err
+}
+
+func diagnosticSpanError(err error, unsafe bool) error {
+	if unsafe {
+		return err
+	}
+	return errors.New("dbr: query error details redacted")
+}
+
 // TracingEventReceiver is an optional interface an EventReceiver type can implement
-// to allow tracing instrumentation
+// to allow tracing instrumentation. Queries use the same placeholder SQL and
+// redacted errors as EventReceiver unless unsafe diagnostics are enabled.
 type TracingEventReceiver interface {
 	SpanStart(ctx context.Context, eventName, query string) context.Context
 	SpanError(ctx context.Context, err error)

@@ -411,7 +411,7 @@ func (b *SelectStmt) Rows() (*sql.Rows, error) {
 }
 
 func (b *SelectStmt) RowsContext(ctx context.Context) (*sql.Rows, error) {
-	_, rows, err := queryRows(ctx, b.Runner, b.EventReceiver, b, b.Dialect)
+	_, rows, err := queryRows(ctx, b.Runner, b.EventReceiver, b, b.Dialect, unsafeQueryDiagnostics(b.EventReceiver))
 	return rows, err
 }
 
@@ -452,7 +452,7 @@ func (b *SelectStmt) Iterate() (Iterator, error) {
 
 // IterateContext executes the query and returns the Iterator, or any error encountered.
 func (b *SelectStmt) IterateContext(ctx context.Context) (Iterator, error) {
-	_, rows, err := queryRows(ctx, b.Runner, b.EventReceiver, b, b.Dialect)
+	_, rows, err := queryRows(ctx, b.Runner, b.EventReceiver, b, b.Dialect, unsafeQueryDiagnostics(b.EventReceiver))
 	if err != nil {
 		if rows != nil {
 			rows.Close()
